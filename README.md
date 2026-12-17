@@ -1,6 +1,8 @@
 # Numeral — Handwritten Digit Recognition
 
-A full-stack handwritten digit recognition web application and deep learning pipeline built with **TensorFlow/Keras**, **OpenCV**, **Starlette**, and a custom HTML5/CSS/JS frontend.
+A full-stack handwritten digit recognition web application and deep learning pipeline built with **TensorFlow/Keras**, **OpenCV**, **Streamlit**, **Starlette**, and a custom HTML5/CSS/JS frontend.
+
+**Live Streamlit App:** [https://codealphahandwrittendigitrecognition-jp9nwj3ypar54mrwy67cus.streamlit.app/](https://codealphahandwrittendigitrecognition-jp9nwj3ypar54mrwy67cus.streamlit.app/)
 
 ---
 
@@ -66,6 +68,7 @@ Handwritten_Digit_Recognition/
 │   ├── test_preprocessing.py       # Preprocessing & edge-case tests
 │   └── test_web.py                 # ASGI web & API endpoint tests
 ├── app.py                          # Web server entry point (Uvicorn)
+├── streamlit_app.py                # Streamlit web application entry point
 ├── train_model.py                  # Training CLI entry point
 ├── evaluate_model.py               # Evaluation CLI entry point
 ├── preprocess_image.py             # Preprocessing compatibility facade
@@ -103,7 +106,13 @@ pip install -r requirements.txt
 
 ## Usage
 
-### Launch the Web Application
+### Launch the Streamlit Application
+
+```bash
+streamlit run streamlit_app.py
+```
+
+### Launch the Starlette Web Application
 
 ```bash
 python app.py
