@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import io
 import json
 import time
 from pathlib import Path
@@ -12,6 +14,7 @@ import pandas as pd
 from PIL import Image, UnidentifiedImageError
 import streamlit as st
 
+from components.draw_canvas import draw_canvas
 from src.config import (
     DEFAULT_CLASSIFICATION_REPORT_PATH,
     DEFAULT_CONFUSION_MATRIX_PATH,
@@ -34,6 +37,14 @@ def get_cached_model():
     return load_trained_model(DEFAULT_MODEL_PATH)
 
 
+def _decode_data_url(data_url: str) -> np.ndarray:
+    """Decode a base64 PNG data URL from the whiteboard into an RGB/RGBA ndarray."""
+    _, b64_part = data_url.split(",", 1) if "," in data_url else ("", data_url)
+    image_bytes = base64.b64decode(b64_part)
+    pil_img = Image.open(io.BytesIO(image_bytes))
+    return np.array(pil_img)
+
+
 def _generate_sample_digit(digit: int, size: int = 196) -> np.ndarray:
     """Render a clean sample digit on a white background for quick testing."""
     canvas = np.full((size, size), 255, dtype=np.uint8)
@@ -41,7 +52,7 @@ def _generate_sample_digit(digit: int, size: int = 196) -> np.ndarray:
     font = cv2.FONT_HERSHEY_SIMPLEX
     font_scale = 4.5
     thickness = 12
-    (text_w, text_h), baseline = cv2.getTextSize(text, font, font_scale, thickness)
+    (text_w, text_h), _ = cv2.getTextSize(text, font, font_scale, thickness)
     org_x = (size - text_w) // 2
     org_y = (size + text_h) // 2
     cv2.putText(canvas, text, (org_x, org_y), font, font_scale, (0,), thickness, cv2.LINE_AA)
@@ -78,63 +89,80 @@ def _run_inference(image_array: np.ndarray, polarity_mode: PolarityMode) -> None
 
 
 def _render_predict_tab() -> None:
-    """Render the interactive digit prediction workspace."""
-    st.markdown(
-        "Upload a handwritten digit image or test a quick sample digit below. "
-        "The preprocessing pipeline normalizes polarity, removes noise, scales to a "
-        "20×20 bounding box, and aligns the center of mass into a `28×28` MNIST tensor."
-    )
-
-    polarity_label = st.radio(
-        "Image Polarity",
-        options=["Auto", "Light background (dark ink)", "Dark background (light ink)"],
+    """Render the interactive whiteboard, upload, and sample digit workspace."""
+    input_mode = st.radio(
+        "Input Mode",
+        options=["Draw on Whiteboard", "Upload Image", "Quick Sample Digits"],
         horizontal=True,
     )
-    polarity_map: dict[str, PolarityMode] = {
-        "Auto": "auto",
-        "Light background (dark ink)": "light_bg",
-        "Dark background (light ink)": "dark_bg",
-    }
-    polarity_mode = polarity_map[polarity_label]
 
     col_left, col_right = st.columns([1, 1], gap="large")
-
     image_to_predict: np.ndarray | None = None
+    polarity_mode: PolarityMode = "auto"
 
     with col_left:
-        st.subheader("1. Choose Input")
-        uploaded_file = st.file_uploader(
-            "Upload a digit image (PNG, JPG, WEBP, BMP)",
-            type=["png", "jpg", "jpeg", "webp", "bmp"],
-        )
+        if input_mode == "Draw on Whiteboard":
+            st.subheader("1. Draw a Digit (0–9)")
+            stroke_width = st.slider("Brush Thickness", min_value=8, max_value=28, value=16)
+            data_url = draw_canvas(stroke_width=stroke_width, canvas_size=280, key="whiteboard")
+            polarity_mode = "light_bg"
+            if data_url:
+                image_to_predict = _decode_data_url(data_url)
 
-        st.caption("Or click a quick sample digit:")
-        sample_cols = st.columns(5)
-        for idx in range(10):
-            if sample_cols[idx % 5].button(str(idx), key=f"sample_{idx}", use_container_width=True):
-                st.session_state["selected_sample"] = idx
-
-        if uploaded_file is not None:
-            try:
-                pil_img = Image.open(uploaded_file)
-                image_to_predict = np.array(pil_img)
-                st.image(pil_img, caption="Uploaded Image", width=220)
-            except UnidentifiedImageError:
-                st.error("Unsupported or corrupted image file.")
-        elif "selected_sample" in st.session_state:
-            sample_digit = int(st.session_state["selected_sample"])
-            image_to_predict = _generate_sample_digit(sample_digit)
-            st.image(
-                image_to_predict,
-                caption=f"Sample Digit '{sample_digit}'",
-                width=220,
-                clamp=True,
+        elif input_mode == "Upload Image":
+            st.subheader("1. Upload a Digit Image")
+            polarity_label = st.radio(
+                "Image Polarity",
+                options=["Auto", "Light background (dark ink)", "Dark background (light ink)"],
+                horizontal=True,
             )
+            polarity_map: dict[str, PolarityMode] = {
+                "Auto": "auto",
+                "Light background (dark ink)": "light_bg",
+                "Dark background (light ink)": "dark_bg",
+            }
+            polarity_mode = polarity_map[polarity_label]
+            uploaded_file = st.file_uploader(
+                "Upload PNG, JPG, WEBP, or BMP",
+                type=["png", "jpg", "jpeg", "webp", "bmp"],
+            )
+            if uploaded_file is not None:
+                try:
+                    pil_img = Image.open(uploaded_file)
+                    image_to_predict = np.array(pil_img)
+                    st.image(pil_img, caption="Uploaded Image", width=220)
+                except UnidentifiedImageError:
+                    st.error("Unsupported or corrupted image file.")
+
+        else:
+            st.subheader("1. Choose a Sample Digit")
+            polarity_mode = "light_bg"
+            sample_cols = st.columns(5)
+            for idx in range(10):
+                if sample_cols[idx % 5].button(
+                    str(idx), key=f"sample_{idx}", use_container_width=True
+                ):
+                    st.session_state["selected_sample"] = idx
+
+            if "selected_sample" in st.session_state:
+                sample_digit = int(st.session_state["selected_sample"])
+                image_to_predict = _generate_sample_digit(sample_digit)
+                st.image(
+                    image_to_predict,
+                    caption=f"Sample Digit '{sample_digit}'",
+                    width=220,
+                    clamp=True,
+                )
 
     with col_right:
         st.subheader("2. Prediction")
         if image_to_predict is None:
-            st.info("Upload an image or click a sample digit (0–9) to run inference.")
+            if input_mode == "Draw on Whiteboard":
+                st.info("Draw any digit (0–9) on the whiteboard to see the live prediction.")
+            elif input_mode == "Upload Image":
+                st.info("Upload an image to run inference.")
+            else:
+                st.info("Click any sample digit button (0–9) to run inference.")
         else:
             try:
                 _run_inference(image_to_predict, polarity_mode)

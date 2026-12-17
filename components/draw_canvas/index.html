@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: transparent;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 4px 2px;
+      user-select: none;
+    }
+    .canvas-wrap {
+      border: 2px solid #cbd5e1;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #ffffff;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+      touch-action: none;
+    }
+    canvas {
+      display: block;
+      cursor: crosshair;
+      background: #ffffff;
+      touch-action: none;
+    }
+    .controls {
+      display: flex;
+      gap: 8px;
+      width: 100%;
+    }
+    button {
+      padding: 7px 14px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #0f172a;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    button:hover {
+      background: #e2e8f0;
+      border-color: #94a3b8;
+    }
+    button.primary {
+      background: #2563eb;
+      border-color: #2563eb;
+      color: #ffffff;
+    }
+    button.primary:hover {
+      background: #1d4ed8;
+    }
+  </style>
+</head>
+<body>
+  <div class="canvas-wrap">
+    <canvas id="pad" width="280" height="280"></canvas>
+  </div>
+  <div class="controls">
+    <button id="predictBtn" class="primary" type="button">Predict</button>
+    <button id="clearBtn" type="button">Clear Whiteboard</button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("pad");
+    const ctx = canvas.getContext("2d");
+    const clearBtn = document.getElementById("clearBtn");
+    const predictBtn = document.getElementById("predictBtn");
+
+    let strokeWidth = 16;
+    let canvasSize = 280;
+    let isDrawing = false;
+    let hasInk = false;
+    let lastX = 0;
+    let lastY = 0;
+
+    function sendMsg(type, payload = {}) {
+      window.parent.postMessage(
+        Object.assign({ isStreamlitMessage: true, type }, payload),
+        "*"
+      );
+    }
+
+    function setFrameHeight() {
+      sendMsg("streamlit:setFrameHeight", {
+        height: document.body.scrollHeight + 8,
+      });
+    }
+
+    function fillWhite() {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      hasInk = false;
+    }
+
+    function getPos(evt) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: ((evt.clientX - rect.left) / rect.width) * canvas.width,
+        y: ((evt.clientY - rect.top) / rect.height) * canvas.height,
+      };
+    }
+
+    function emitCanvas() {
+      if (!hasInk) {
+        sendMsg("streamlit:setComponentValue", {
+          value: null,
+          dataType: "json",
+        });
+        return;
+      }
+      sendMsg("streamlit:setComponentValue", {
+        value: canvas.toDataURL("image/png"),
+        dataType: "json",
+      });
+    }
+
+    canvas.addEventListener("pointerdown", (evt) => {
+      evt.preventDefault();
+      canvas.setPointerCapture(evt.pointerId);
+      isDrawing = true;
+      hasInk = true;
+      const pos = getPos(evt);
+      lastX = pos.x;
+      lastY = pos.y;
+      ctx.fillStyle = "#000000";
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, strokeWidth / 2, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    canvas.addEventListener("pointermove", (evt) => {
+      if (!isDrawing) return;
+      evt.preventDefault();
+      const pos = getPos(evt);
+      ctx.strokeStyle = "#000000";
+      ctx.lineWidth = strokeWidth;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(lastX, lastY);
+      ctx.lineTo(pos.x, pos.y);
+      ctx.stroke();
+      lastX = pos.x;
+      lastY = pos.y;
+    });
+
+    function stopDrawing(evt) {
+      if (!isDrawing) return;
+      isDrawing = false;
+      if (canvas.hasPointerCapture(evt.pointerId)) {
+        canvas.releasePointerCapture(evt.pointerId);
+      }
+      emitCanvas();
+    }
+
+    canvas.addEventListener("pointerup", stopDrawing);
+    canvas.addEventListener("pointercancel", stopDrawing);
+
+    clearBtn.addEventListener("click", () => {
+      fillWhite();
+      emitCanvas();
+    });
+
+    predictBtn.addEventListener("click", () => {
+      emitCanvas();
+    });
+
+    window.addEventListener("message", (event) => {
+      if (!event.data || event.data.type !== "streamlit:render") return;
+      const args = event.data.args || {};
+      const nextWidth = Number(args.stroke_width || 16);
+      const nextSize = Number(args.canvas_size || 280);
+
+      if (nextSize !== canvasSize) {
+        canvasSize = nextSize;
+        canvas.width = canvasSize;
+        canvas.height = canvasSize;
+        fillWhite();
+      }
+      strokeWidth = nextWidth;
+      setFrameHeight();
+    });
+
+    fillWhite();
+    sendMsg("streamlit:componentReady", { apiVersion: 1 });
+    setFrameHeight();
+  </script>
+</body>
+</html>
