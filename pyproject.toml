@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "handwritten-digit-recognition"
+version = "1.0.0"
+description = "CNN-based Handwritten Digit Recognition (MNIST) with OpenCV preprocessing and Starlette web application."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "tensorflow>=2.16.0",
+    "starlette>=0.37.0",
+    "uvicorn>=0.30.0",
+    "python-multipart>=0.0.9",
+    "numpy>=1.26.0",
+    "pandas>=2.1.0",
+    "matplotlib>=3.8.0",
+    "seaborn>=0.13.0",
+    "scikit-learn>=1.4.0",
+    "pillow>=10.0.0",
+    "opencv-python>=4.9.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["src*"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py310"

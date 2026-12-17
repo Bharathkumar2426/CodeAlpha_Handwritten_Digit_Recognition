@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Numeral — Handwritten Digit Recognition</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="#studio" data-view-link="studio">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+            <rect x="1.5" y="1.5" width="17" height="17" rx="4" stroke="currentColor" stroke-width="1.5"/>
+            <path d="M7 7.5C7 6.67 7.67 6 8.5 6H11.5C12.33 6 13 6.67 13 7.5V12.5C13 13.33 12.33 14 11.5 14H8.5C7.67 14 7 13.33 7 12.5V7.5Z" stroke="currentColor" stroke-width="1.5"/>
+          </svg>
+        </span>
+        <span class="brand-name">Numeral</span>
+        <span class="brand-tag">MNIST CNN</span>
+      </a>
+
+      <nav class="nav-tabs" aria-label="Primary navigation">
+        <button class="nav-tab is-active" type="button" data-view="studio">Studio</button>
+        <button class="nav-tab" type="button" data-view="benchmarks">Benchmarks</button>
+        <button class="nav-tab" type="button" data-view="pipeline">Pipeline &amp; API</button>
+      </nav>
+
+      <div class="status-pill" id="modelStatusPill" title="Backend inference status">
+        <span class="status-dot" id="modelStatusDot"></span>
+        <span id="modelStatusText">Checking model...</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- STUDIO VIEW -->
+    <section class="view-panel is-active" id="view-studio">
+      <div class="page-head">
+        <div>
+          <h1>Handwritten Digit Recognition</h1>
+          <p class="lead">
+            Draw a digit on the pad or upload an image file. Inputs are normalized to a centered 28&times;28 grayscale tensor before classification.
+          </p>
+        </div>
+      </div>
+
+      <div class="studio-grid">
+        <!-- LEFT PANEL: INPUT STUDIO -->
+        <div class="card input-card">
+          <div class="card-header">
+            <div class="segmented" role="tablist" aria-label="Input method">
+              <button class="seg-btn is-active" type="button" role="tab" aria-selected="true" data-input-tab="draw">
+                Draw Pad
+              </button>
+              <button class="seg-btn" type="button" role="tab" aria-selected="false" data-input-tab="upload">
+                Upload Image
+              </button>
+            </div>
+            <span class="mono-hint" id="inputHint">Pointer / Touch</span>
+          </div>
+
+          <!-- DRAW TAB -->
+          <div class="input-pane is-active" id="pane-draw">
+            <div class="canvas-stage">
+              <div class="canvas-frame">
+                <canvas id="drawCanvas" width="320" height="320" aria-label="Handwritten digit drawing pad"></canvas>
+                <div class="canvas-grid-overlay is-visible" id="canvasGridOverlay" aria-hidden="true"></div>
+              </div>
+            </div>
+
+            <div class="toolbar">
+              <div class="toolbar-group">
+                <span class="toolbar-label">Stroke</span>
+                <div class="stroke-options" role="group" aria-label="Stroke width">
+                  <button class="chip-btn" type="button" data-stroke="14">Thin</button>
+                  <button class="chip-btn is-active" type="button" data-stroke="20">Medium</button>
+                  <button class="chip-btn" type="button" data-stroke="26">Thick</button>
+                </div>
+              </div>
+
+              <div class="toolbar-actions">
+                <button class="btn btn-ghost" type="button" id="toggleGridBtn" aria-pressed="true">Grid</button>
+                <button class="btn btn-ghost" type="button" id="undoBtn" disabled>Undo</button>
+                <button class="btn btn-ghost" type="button" id="clearBtn">Clear</button>
+              </div>
+            </div>
+
+            <div class="classify-bar">
+              <label class="toggle-inline">
+                <input type="checkbox" id="autoPredictToggle" checked />
+                <span>Auto-classify after stroke</span>
+              </label>
+              <button class="btn btn-primary" type="button" id="classifyCanvasBtn">
+                Classify Digit
+              </button>
+            </div>
+
+            <div class="samples-strip">
+              <span class="samples-label">Try sample</span>
+              <div class="sample-digits" id="sampleDigits" role="group" aria-label="Sample digits 0 to 9"></div>
+            </div>
+          </div>
+
+          <!-- UPLOAD TAB -->
+          <div class="input-pane" id="pane-upload">
+            <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Upload handwritten digit image">
+              <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp,image/bmp" hidden />
+              <div class="dropzone-empty" id="dropzoneEmpty">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M12 16V4M12 4L7 9M12 4L17 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M4 16V18C4 19.1 4.9 20 6 20H18C19.1 20 20 19.1 20 18V16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                </svg>
+                <p class="dropzone-title">Drop an image here, browse, or paste with <kbd>Ctrl+V</kbd></p>
+                <p class="dropzone-sub">PNG, JPG, WEBP, or BMP containing a single digit</p>
+                <button class="btn btn-secondary" type="button" id="browseFileBtn">Choose File</button>
+              </div>
+              <div class="dropzone-preview is-hidden" id="dropzonePreview">
+                <img id="uploadedThumb" alt="Uploaded digit preview" />
+                <div class="upload-meta">
+                  <span class="upload-filename" id="uploadFilename"></span>
+                  <button class="btn btn-ghost btn-sm" type="button" id="removeFileBtn">Remove</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="polarity-row">
+              <span class="toolbar-label">Background polarity</span>
+              <div class="segmented segmented-sm" id="polaritySelector">
+                <button class="seg-btn is-active" type="button" data-polarity="auto">Auto</button>
+                <button class="seg-btn" type="button" data-polarity="light_bg">Dark ink</button>
+                <button class="seg-btn" type="button" data-polarity="dark_bg">Light ink</button>
+              </div>
+            </div>
+
+            <div class="classify-bar">
+              <span class="muted-note">Center-of-mass alignment runs automatically</span>
+              <button class="btn btn-primary" type="button" id="classifyUploadBtn" disabled>
+                Classify Image
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT PANEL: RESULT & INSPECTION -->
+        <div class="results-stack">
+          <div class="card result-card">
+            <div class="card-header">
+              <h2>Classification</h2>
+              <span class="mono-hint" id="latencyBadge">Idle</span>
+            </div>
+
+            <div class="prediction-hero">
+              <div class="prediction-main">
+                <div class="prediction-digit" id="predictedDigit">&mdash;</div>
+                <div class="prediction-details">
+                  <div class="confidence-badge" id="confidenceBadge">Waiting for input</div>
+                  <p class="prediction-note" id="predictionNote">
+                    Draw or upload a digit to inspect class probabilities.
+                  </p>
+                </div>
+              </div>
+
+              <div class="tensor-preview-box">
+                <div class="tensor-frame">
+                  <img id="tensorPreviewImg" class="is-hidden" alt="Preprocessed 28 by 28 model input" />
+                  <span class="tensor-placeholder" id="tensorPlaceholder">28&times;28</span>
+                </div>
+                <span class="tensor-caption">CNN Input (28&times;28&times;1)</span>
+              </div>
+            </div>
+
+            <div class="error-banner is-hidden" id="errorBanner" role="alert"></div>
+
+            <div class="probs-section">
+              <div class="probs-header">
+                <span>Class Probabilities</span>
+                <span class="mono-hint">Softmax (%)</span>
+              </div>
+              <div class="probs-list" id="probsList"></div>
+            </div>
+          </div>
+
+          <div class="card history-card">
+            <div class="card-header">
+              <h2>Recent Checks</h2>
+              <div class="history-actions">
+                <button class="btn btn-ghost btn-sm" type="button" id="exportCsvBtn" disabled>Export CSV</button>
+                <button class="btn btn-ghost btn-sm" type="button" id="clearHistoryBtn" disabled>Clear</button>
+              </div>
+            </div>
+            <div class="history-body" id="historyBody">
+              <p class="empty-state">No classifications recorded in this session yet.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- BENCHMARKS VIEW -->
+    <section class="view-panel" id="view-benchmarks">
+      <div class="page-head">
+        <div>
+          <h1>Model Benchmarks</h1>
+          <p class="lead">
+            Evaluation metrics measured on the official MNIST test split (10,000 unseen handwritten digit images).
+          </p>
+        </div>
+      </div>
+
+      <div class="kpi-grid" id="benchmarkKpis">
+        <div class="card kpi-card">
+          <span class="kpi-label">Test Accuracy</span>
+          <span class="kpi-value" id="kpiAccuracy">&mdash;</span>
+        </div>
+        <div class="card kpi-card">
+          <span class="kpi-label">Test Loss</span>
+          <span class="kpi-value" id="kpiLoss">&mdash;</span>
+        </div>
+        <div class="card kpi-card">
+          <span class="kpi-label">Macro F1-Score</span>
+          <span class="kpi-value" id="kpiF1">&mdash;</span>
+        </div>
+        <div class="card kpi-card">
+          <span class="kpi-label">Test Samples</span>
+          <span class="kpi-value" id="kpiSamples">&mdash;</span>
+        </div>
+      </div>
+
+      <div class="benchmarks-grid">
+        <div class="card">
+          <div class="card-header">
+            <h2>Confusion Matrix</h2>
+            <span class="mono-hint">MNIST 10&times;10</span>
+          </div>
+          <div class="cm-container">
+            <img id="confusionMatrixImg" src="/outputs/confusion_matrix.png" alt="MNIST test set confusion matrix" />
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Per-Class Metrics</h2>
+            <span class="mono-hint">Digits 0–9</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table" id="classMetricsTable">
+              <thead>
+                <tr>
+                  <th>Digit</th>
+                  <th>Precision</th>
+                  <th>Recall</th>
+                  <th>F1-Score</th>
+                  <th>Support</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PIPELINE & API VIEW -->
+    <section class="view-panel" id="view-pipeline">
+      <div class="page-head">
+        <div>
+          <h1>Preprocessing Pipeline &amp; REST API</h1>
+          <p class="lead">
+            How raw user input is normalized to match MNIST distribution before CNN inference.
+          </p>
+        </div>
+      </div>
+
+      <div class="pipeline-steps">
+        <div class="card step-card">
+          <span class="step-num">01</span>
+          <h3>Grayscale &amp; Alpha</h3>
+          <p>Converts 2D, RGB, or RGBA images to grayscale while compositing transparent regions onto white.</p>
+        </div>
+        <div class="card step-card">
+          <span class="step-num">02</span>
+          <h3>Adaptive Polarity</h3>
+          <p>Applies a 5&times;5 Gaussian blur and Otsu thresholding, detecting light or dark backgrounds via border medians.</p>
+        </div>
+        <div class="card step-card">
+          <span class="step-num">03</span>
+          <h3>Noise &amp; Framing</h3>
+          <p>Filters small stray specks via connected components, crops tight bounds, and scales the longest edge to 20px.</p>
+        </div>
+        <div class="card step-card">
+          <span class="step-num">04</span>
+          <h3>Center-of-Mass &amp; CNN</h3>
+          <p>Aligns the digit center of mass inside a 28&times;28 canvas, normalizes to [0, 1], and runs the 2-block Conv2D classifier.</p>
+        </div>
+      </div>
+
+      <div class="api-grid">
+        <div class="card">
+          <div class="card-header">
+            <h2>CNN Layer Stack</h2>
+            <span class="mono-hint">TensorFlow / Keras</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Layer</th>
+                  <th>Configuration</th>
+                  <th>Output Shape</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>Input</td><td>Grayscale tensor</td><td class="mono">(28, 28, 1)</td></tr>
+                <tr><td>Conv2D + Pool</td><td>32 filters, 3&times;3 ReLU, 2&times;2 MaxPool</td><td class="mono">(13, 13, 32)</td></tr>
+                <tr><td>Conv2D + Pool</td><td>64 filters, 3&times;3 ReLU, 2&times;2 MaxPool</td><td class="mono">(5, 5, 64)</td></tr>
+                <tr><td>Dense + Dropout</td><td>128 units ReLU, Dropout 0.3</td><td class="mono">(128,)</td></tr>
+                <tr><td>Output</td><td>10 units Softmax</td><td class="mono">(10,)</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Inference Endpoint</h2>
+            <span class="mono-hint">JSON / Multipart</span>
+          </div>
+          <div class="api-doc">
+            <div class="endpoint-line">
+              <span class="method-badge">POST</span>
+              <code>/api/predict</code>
+            </div>
+            <p class="api-desc">
+              Accepts <code>multipart/form-data</code> (<code>file</code>, optional <code>mode</code>) or <code>application/json</code> (<code>image_data</code> base64 data URL).
+            </p>
+            <pre class="code-block"><code>curl -X POST http://127.0.0.1:8000/api/predict \
+  -F "file=@digit.png" \
+  -F "mode=auto"</code></pre>
+            <div class="endpoint-list">
+              <div><span class="method-badge method-get">GET</span> <code>/api/health</code> &mdash; service &amp; model status</div>
+              <div><span class="method-badge method-get">GET</span> <code>/api/metrics</code> &mdash; MNIST evaluation report</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>Numeral &middot; Handwritten Digit Classification</span>
+      <span class="mono-hint">OpenCV &middot; TensorFlow &middot; Starlette</span>
+    </div>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
